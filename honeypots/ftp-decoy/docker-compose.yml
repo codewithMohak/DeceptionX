@@ -1,0 +1,9 @@
+services:
+  ftp-decoy:
+    build: .
+    container_name: ftp-decoy
+    restart: unless-stopped
+    ports:
+      - "2121:21"
+    volumes:
+      - ./logs:/var/log/ftp-decoy

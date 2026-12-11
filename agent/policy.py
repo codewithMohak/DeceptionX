@@ -6,9 +6,11 @@ ALLOWED_ACTION ={
     "no_change",
 }
 
-ALLOWED_TARGETS={
+ALLOWED_TARGETS = {
     "cowrie",
     "http-decoy",
+    "ftp-decoy",
+    "redis-decoy",
 }
 
 def apply_policy(decision: Decision) -> dict | None:

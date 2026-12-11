@@ -8,3 +8,6 @@ class TelemetryEvent(BaseModel):
     source: str
     event_type: str
     summary: str
+    technique_id: str | None = None
+    technique_name: str | None = None
+    tactic: str | None = None

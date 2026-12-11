@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/codewithMohak/DeceptionX/potctl/internal/storage"
 	"github.com/moby/moby/api/types/container"
 	"github.com/rs/cors"
 	"github.com/rs/zerolog"
@@ -26,15 +27,17 @@ type ActionStore interface {
 		reason string,
 		result string,
 	) error
+	ListActions(limit int) ([]storage.ActionRecord, error)
 }
 
 type Server struct {
-	docker  DockerController
-	store   ActionStore
-	logger  zerolog.Logger
-	apiKey  []byte
-	allowed map[string]struct{}
-	limiter *RateLimiter
+	docker   DockerController
+	store    ActionStore
+	logger   zerolog.Logger
+	apiKey   []byte
+	adminKey []byte
+	allowed  map[string]struct{}
+	limiter  *RateLimiter
 }
 
 func NewServer(
@@ -42,15 +45,19 @@ func NewServer(
 	store ActionStore,
 	logger zerolog.Logger,
 	apikey string,
+	adminKey string,
 ) *Server {
 	return &Server{
-		docker: docker,
-		store:  store,
-		logger: logger,
-		apiKey: []byte(apikey),
+		docker:   docker,
+		store:    store,
+		logger:   logger,
+		apiKey:   []byte(apikey),
+		adminKey: []byte(adminKey),
 		allowed: map[string]struct{}{
-			"cowrie":     {},
-			"http-decoy": {},
+			"cowrie":      {},
+			"http-decoy":  {},
+			"ftp-decoy":   {},
+			"redis-decoy": {},
 		},
 		limiter: NewRateLimiter(10, time.Minute),
 	}
@@ -64,6 +71,17 @@ func (s *Server) authenticate(r *http.Request) bool {
 	return subtle.ConstantTimeCompare(
 		[]byte(gotKey),
 		s.apiKey,
+	) == 1
+}
+
+func (s *Server) authenticateAdmin(r *http.Request) bool {
+	gotAdminKey := r.Header.Get("X-Admin-Key")
+	if gotAdminKey == "" || len(s.adminKey) == 0 {
+		return false
+	}
+	return subtle.ConstantTimeCompare(
+		[]byte(gotAdminKey),
+		s.adminKey,
 	) == 1
 }
 
@@ -91,6 +109,7 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 			err,
 		)
 		http.Error(w, "failed to retrieve state", http.StatusInternalServerError)
+		return
 	}
 
 	type containerState struct {
@@ -133,6 +152,11 @@ func (s *Server) handleToggle(w http.ResponseWriter, r *http.Request) {
 	if !s.authenticate(r) {
 		s.logRejected("container.toggle", "unauthorized request")
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+	if !s.authenticateAdmin(r) {
+		s.logRejected("container.toggle", "privileged admin key required")
+		http.Error(w, "forbidden: privileged admin key required", http.StatusForbidden)
 		return
 	}
 	if !s.limiter.Allow() {
@@ -182,17 +206,17 @@ func (s *Server) handleToggle(w http.ResponseWriter, r *http.Request) {
 
 	if err != nil {
 		s.logFailure("container."+req.Action, req.Target, req.Reason, err)
-		_ = s.store.RecordAction("container."+req.Action, req.Target, "potctl-api", req.Reason, "Failure")
+		_ = s.store.RecordAction("container."+req.Action, req.Target, "privileged-operator", req.Reason, "Failure")
 		http.Error(w, "container action failed", http.StatusInternalServerError)
 		return
 	}
 
-	if err := s.store.RecordAction("container."+req.Action, req.Target, "potctl-api", req.Reason, "Success"); err != nil {
+	if err := s.store.RecordAction("container."+req.Action, req.Target, "privileged-operator", req.Reason, "Success"); err != nil {
 		http.Error(w, "action complteted but audit recording failed", http.StatusInternalServerError)
 		return
 	}
 
-	s.logger.Info().Str("action", "container."+req.Action).Str("target", req.Target).Str("reason", req.Reason).Str("actor", "potctl-api").Str("result", "success").Msg("container action executed")
+	s.logger.Info().Str("action", "container."+req.Action).Str("target", req.Target).Str("reason", req.Reason).Str("actor", "privileged-operator").Str("result", "success").Msg("container action executed")
 
 	writeJSON(w, http.StatusOK, map[string]string{
 		"status": "success",
@@ -226,6 +250,29 @@ func writeJSON(w http.ResponseWriter, status int, value interface{}) {
 	_ = json.NewEncoder(w).Encode(value)
 }
 
+func (s *Server) handleActions(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if !s.authenticate(r) {
+		s.logRejected("audit.read", "unauthorized request")
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+
+	actions, err := s.store.ListActions(50)
+	if err != nil {
+		s.logFailure("audit.read", "*", "audit log request via REST API", err)
+		http.Error(w, "failed to retrieve audit log", http.StatusInternalServerError)
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"actions": actions,
+	})
+}
+
 //traffic routing
 
 func (s *Server) Router() http.Handler {
@@ -233,10 +280,12 @@ func (s *Server) Router() http.Handler {
 
 	mux.HandleFunc("/state", s.handleState)
 	mux.HandleFunc("/toggle", s.handleToggle)
+	mux.HandleFunc("/actions", s.handleActions)
 
 	return cors.New(cors.Options{
 		AllowedOrigins: []string{
 			"http://localhost:5173",
+			"http://127.0.0.1:5173",
 		},
 		AllowedMethods: []string{
 			http.MethodGet,
@@ -246,6 +295,7 @@ func (s *Server) Router() http.Handler {
 		AllowedHeaders: []string{
 			"Content-Type",
 			"X-API-Key",
+			"X-Admin-Key",
 		},
 	}).Handler(mux)
 }

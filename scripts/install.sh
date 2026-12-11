@@ -152,7 +152,7 @@ mkdir -p "$CONFIG_DIR"
 chmod 755 "$CONFIG_DIR"
 
 # ======================================
-# Generate or preserve Potctl API key
+# Generate or preserve Potctl API & Admin keys
 # ======================================
 
 if [[ -f "$POTCTL_ENV" ]] && grep -q '^POTCTL_API_KEY=' "$POTCTL_ENV"; then
@@ -168,6 +168,14 @@ POTCTL_DB_PATH=$REPO_DIR/potctl/potctl.db
 EOF
 
     chmod 600 "$POTCTL_ENV"
+fi
+
+if grep -q '^POTCTL_ADMIN_KEY=' "$POTCTL_ENV"; then
+    log "Existing Potctl Admin key found; preserving it."
+else
+    log "Generating a new high-privilege Potctl Admin key..."
+    ADMIN_KEY="$(openssl rand -hex 32)"
+    printf 'POTCTL_ADMIN_KEY=%s\n' "$ADMIN_KEY" >> "$POTCTL_ENV"
 fi
 
 # ======================================

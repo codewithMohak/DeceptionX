@@ -17,11 +17,17 @@ def parse_http_line(line: str) -> TelemetryEvent | None:
     if not timestamp or not src_ip or not method or not path:
         return None
 
+    event_type = data.get("event_type") or "http_request"
+    username = data.get("username")
+    summary = f"{method} {path}"
+    if username:
+        summary = f"{summary} (user: {username})"
+
     return TelemetryEvent(
         session_id="",
         timestamp=timestamp,
         src_ip=src_ip,
         source="http-decoy",
-        event_type="http_request",
-        summary=f"{method} {path}",
+        event_type=event_type,
+        summary=summary,
     )

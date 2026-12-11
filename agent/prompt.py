@@ -21,6 +21,8 @@ Allowed actions:
 Allowed targets:
 - cowrie
 - http-decoy
+- ftp-decoy
+- redis-decoy
 
 DECISION:
 

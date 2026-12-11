@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 
 class Decision(BaseModel):
     action: Literal["expose", "hide", "no_change"]
-    target: Literal["cowrie", "http-decoy"]
+    target: Literal["cowrie", "http-decoy", "ftp-decoy", "redis-decoy"]
     reason: str = Field(max_length=200)
 
 
@@ -40,6 +40,8 @@ def validate_decision(decision: Decision) -> Decision:
     if decision.target not in {
         "cowrie",
         "http-decoy",
+        "ftp-decoy",
+        "redis-decoy",
     }:
         raise ValueError("unsupported target")
 

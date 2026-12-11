@@ -16,6 +16,8 @@ from agent.cti.watcher import (
     watch_suricata,
     watch_cowrie,
     watch_http,
+    watch_ftp,
+    watch_redis,
 )
 
 from agent.cti.graph_service import build_attack_graph
@@ -38,6 +40,16 @@ async def lifespan(app: FastAPI):
         "honeypots/http-decoy/logs/requests.json",
     )
 
+    ftp_path = os.getenv(
+        "FTP_DECOY_LOG_PATH",
+        "honeypots/ftp-decoy/logs/ftp.json",
+    )
+
+    redis_path = os.getenv(
+        "REDIS_DECOY_LOG_PATH",
+        "honeypots/redis-decoy/logs/redis.json",
+    )
+
     watchers = [
         threading.Thread(
             target=watch_suricata,
@@ -52,6 +64,16 @@ async def lifespan(app: FastAPI):
         threading.Thread(
             target=watch_http,
             args=(http_path,),
+            daemon=True,
+        ),
+        threading.Thread(
+            target=watch_ftp,
+            args=(ftp_path,),
+            daemon=True,
+        ),
+        threading.Thread(
+            target=watch_redis,
+            args=(redis_path,),
             daemon=True,
         ),
     ]
@@ -70,7 +92,10 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=[
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    ],
     allow_credentials=True,
     allow_methods=["GET"],
     allow_headers=["*"],
@@ -116,6 +141,16 @@ def process(event: NormalizedEvent) -> dict:
     }
 
 
+@app.get("/cti/recent")
+def get_recent_cti(limit: int = 50) -> dict:
+    events = store.get_recent_cti(limit=limit)
+
+    return {
+        "session_id": events[0]["session_id"] if events else None,
+        "events": events,
+    }
+
+
 @app.get("/cti/{session_id}")
 def get_cti(session_id: str) -> dict:
     events = store.get_by_session(session_id)
@@ -158,6 +193,15 @@ def add_test_cti_event(event: CTIEvent) -> dict:
         "status": "stored",
         "event": result,
     }
+
+@app.get("/sessions")
+def list_sessions(limit: int = 20) -> dict:
+    sessions = store.get_recent_sessions(limit=limit)
+
+    return {
+        "sessions": sessions,
+    }
+
 
 @app.get("/sessions/latest/{src_ip}")
 def get_latest_session(src_ip: str):

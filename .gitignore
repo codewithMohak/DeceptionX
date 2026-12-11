@@ -1,58 +1,78 @@
-agent/.env
-# Virtual environments
-.venv/
-venv/
-env/
-
-# Python cache
-__pycache__/
-*.py[cod]
-
-# Test / tooling cache
-.pytest_cache/
-.mypy_cache/
-offsets/*.offset
-
 # =========================
 # Secrets / Environment
 # =========================
-
-# Agent secrets
-agent/.env
-# Any other local environment files
 .env
 .env.*
+!**/.env.example
+agent/.env
+frontend/.env
+*.pem
+*.key
+*_key
+!*_key.pub
 
-# Go build output and local database
-potctl/bin/
-potctl/potctl.db
-potctl/potctl.db-shm
-potctl/potctl.db-wal
-
-
-cti.db
+# =========================
+# Python
+# =========================
+.venv/
+venv/
+env/
 __pycache__/
+*.py[cod]
 .pytest_cache/
-
-honeypots/http-decoy/logs/
+.mypy_cache/
 
 # =========================
-# Runtime state / telemetry
+# Frontend (Node / Vite / TypeScript)
 # =========================
+node_modules/
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+*.tsbuildinfo
+npm-debug.log*
 
-offset.state
+# =========================
+# Go / potctl Build Artifacts
+# =========================
+potctl/bin/
+*.exe
 
+# =========================
+# Databases & Runtime State
+# =========================
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
 cti.db
 cti.db-shm
 cti.db-wal
-
-honeypots/ssh-cowrie/cowrie-logs/*
-!honeypots/ssh-cowrie/cowrie-logs/.gitkeep
-
-honeypots/http-decoy/logs/
-
 potctl/potctl.db
 potctl/potctl.db-shm
 potctl/potctl.db-wal
+offset.state
+offsets/*.offset
+offsets/*.state
 
-potctl/bin/
+# =========================
+# Honeypot Logs & Runtime Data
+# =========================
+honeypots/ssh-cowrie/cowrie-logs/*
+!honeypots/ssh-cowrie/cowrie-logs/.gitkeep
+
+honeypots/http-decoy/logs/*
+!honeypots/http-decoy/logs/.gitkeep
+
+honeypots/ftp-decoy/logs/*
+!honeypots/ftp-decoy/logs/.gitkeep
+
+honeypots/redis-decoy/logs/*
+!honeypots/redis-decoy/logs/.gitkeep
+
+# =========================
+# OS / Editor
+# =========================
+.DS_Store
+Thumbs.db

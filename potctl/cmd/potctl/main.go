@@ -41,6 +41,10 @@ func main() {
 	if apiKey == "" {
 		logging.Log.Fatal().Msg("POTCTL_API_KEY is not comfigured")
 	}
+	adminKey := os.Getenv("POTCTL_ADMIN_KEY")
+	if adminKey == "" {
+		logging.Log.Warn().Msg("POTCTL_ADMIN_KEY is not configured; privileged /toggle actions will fail closed")
+	}
 	banner.Success("API authentication configured")
 
 	srv := api.NewServer(
@@ -48,11 +52,14 @@ func main() {
 		store,
 		logging.Log,
 		apiKey,
+		adminKey,
 	)
 	banner.Success("API server initialized")
 
+	const listenAddr = "127.0.0.1:8081"
+
 	server := &http.Server{
-		Addr:              "0.0.0.0:8081",
+		Addr:              listenAddr,
 		Handler:           srv.Router(),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
@@ -60,7 +67,7 @@ func main() {
 		IdleTimeout:       60 * time.Second,
 	}
 
-	logging.Log.Info().Str("action", "api.start").Str("target", "potctl-api").Str("reason", "service startup").Str("actor", "potctl").Str("result", "success").Msg("REST API started")
+	logging.Log.Info().Str("action", "api.start").Str("target", "potctl-api").Str("addr", listenAddr).Str("reason", "service startup").Str("actor", "potctl").Str("result", "success").Msg("REST API started")
 
 	if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 		logging.Log.Fatal().Err(err).Msg("REST API failed")

@@ -128,10 +128,26 @@ class CTIStore:
                     src_ip TEXT NOT NULL,
                     source TEXT NOT NULL,
                     event_type TEXT NOT NULL,
-                    summary TEXT NOT NULL
+                    summary TEXT NOT NULL,
+                    technique_id TEXT,
+                    technique_name TEXT,
+                    tactic TEXT
                 )
                 """
             )
+
+            tel_columns = {
+                row[1]
+                for row in connection.execute(
+                    "PRAGMA table_info(telemetry_events)"
+                ).fetchall()
+            }
+
+            for col_name in ("technique_id", "technique_name", "tactic"):
+                if col_name not in tel_columns:
+                    connection.execute(
+                        f"ALTER TABLE telemetry_events ADD COLUMN {col_name} TEXT"
+                    )
 
     # ================================================================
     # CTI EVENTS
@@ -234,6 +250,38 @@ class CTIStore:
 
         return [dict(row) for row in rows]
 
+    def get_recent_cti(self, limit: int = 50) -> list[dict[str, Any]]:
+        """
+        Return the most recent CTI events across all sessions.
+        """
+
+        with sqlite3.connect(self.db_path) as connection:
+            connection.row_factory = sqlite3.Row
+
+            rows = connection.execute(
+                """
+                SELECT
+                    id,
+                    session_id,
+                    timestamp,
+                    src_ip,
+                    flow_id,
+                    signature_id,
+                    signature,
+                    evidence,
+                    fingerprint,
+                    technique_id,
+                    technique_name,
+                    tactic
+                FROM cti_events
+                ORDER BY timestamp DESC, id DESC
+                LIMIT ?
+                """,
+                (limit,),
+            ).fetchall()
+
+        return [dict(row) for row in rows]
+
     def get_latest_by_src_ip(
         self,
         src_ip: str,
@@ -290,9 +338,12 @@ class CTIStore:
                     src_ip,
                     source,
                     event_type,
-                    summary
+                    summary,
+                    technique_id,
+                    technique_name,
+                    tactic
                 )
-                VALUES (?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     event.session_id,
@@ -301,6 +352,9 @@ class CTIStore:
                     event.source,
                     event.event_type,
                     event.summary,
+                    event.technique_id,
+                    event.technique_name,
+                    event.tactic,
                 ),
             )
 
@@ -324,7 +378,10 @@ class CTIStore:
                     src_ip,
                     source,
                     event_type,
-                    summary
+                    summary,
+                    technique_id,
+                    technique_name,
+                    tactic
                 FROM telemetry_events
                 WHERE session_id = ?
                 ORDER BY timestamp ASC, id ASC
@@ -354,9 +411,44 @@ class CTIStore:
                     src_ip,
                     source,
                     event_type,
-                    summary
+                    summary,
+                    technique_id,
+                    technique_name,
+                    tactic
                 FROM telemetry_events
                 ORDER BY id DESC
+                LIMIT ?
+                """,
+                (limit,),
+            ).fetchall()
+
+        return [dict(row) for row in rows]
+
+    def get_recent_sessions(
+        self,
+        limit: int = 20,
+    ) -> list[dict[str, Any]]:
+        """
+        Return distinct observed sessions ordered by most recent activity.
+        """
+
+        with sqlite3.connect(self.db_path) as connection:
+            connection.row_factory = sqlite3.Row
+
+            rows = connection.execute(
+                """
+                SELECT
+                    session_id,
+                    src_ip,
+                    MAX(timestamp) AS last_seen,
+                    COUNT(*) AS event_count
+                FROM (
+                    SELECT session_id, src_ip, timestamp FROM cti_events
+                    UNION ALL
+                    SELECT session_id, src_ip, timestamp FROM telemetry_events
+                )
+                GROUP BY session_id, src_ip
+                ORDER BY last_seen DESC
                 LIMIT ?
                 """,
                 (limit,),

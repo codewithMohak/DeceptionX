@@ -1,0 +1,52 @@
+# DeceptionX Nginx Reverse Proxy Template
+# Serves the built frontend (`frontend/dist`) and proxies local-only backend APIs
+# while keeping potctl bound privately to 127.0.0.1:8081.
+
+server {
+    listen 127.0.0.1:8080;
+    # For remote operator access over HTTPS/VPN, bind your TLS server block
+    # and restrict `/api/potctl/toggle` with Basic Auth, mTLS, or VPN IP ACLs.
+    server_name _;
+
+    root @DECEPTIONX_DIR@/frontend/dist;
+    index index.html;
+
+    add_header X-Frame-Options "DENY" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+
+    location /api/cti/ {
+        proxy_pass http://127.0.0.1:8090/;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+
+    # Read-only container state and audit history
+    location /api/potctl/ {
+        proxy_pass http://127.0.0.1:8081/;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+
+    # High-privilege container toggle endpoint — restrict to loopback / admin VPN
+    location = /api/potctl/toggle {
+        allow 127.0.0.1;
+        allow ::1;
+        # allow 10.0.0.0/8;   # Optional: operator WireGuard/Tailscale subnet
+        deny all;
+
+        proxy_pass http://127.0.0.1:8081/toggle;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+}

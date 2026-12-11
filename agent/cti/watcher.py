@@ -5,7 +5,9 @@ from typing import Callable
 from agent.cti.ingest import (
     ingest_alert_line,
     ingest_cowrie_line,
+    ingest_ftp_line,
     ingest_http_line,
+    ingest_redis_line,
 )
 
 
@@ -26,6 +28,9 @@ def watch_file(
     state_path.parent.mkdir(parents=True, exist_ok=True)
 
     print(f"Watching {source}: {file_path}")
+
+    while not file_path.exists():
+        time.sleep(poll_interval)
 
     with file_path.open("r", encoding="utf-8") as file:
         if state_path.exists():
@@ -82,5 +87,29 @@ def watch_http(
         path=path,
         ingest_line=ingest_http_line,
         source="HTTP",
+        state_file=state_file,
+    )
+
+
+def watch_ftp(
+    path: str,
+    state_file: str = "offsets/ftp.offset",
+) -> None:
+    watch_file(
+        path=path,
+        ingest_line=ingest_ftp_line,
+        source="FTP",
+        state_file=state_file,
+    )
+
+
+def watch_redis(
+    path: str,
+    state_file: str = "offsets/redis.offset",
+) -> None:
+    watch_file(
+        path=path,
+        ingest_line=ingest_redis_line,
+        source="Redis",
         state_file=state_file,
     )

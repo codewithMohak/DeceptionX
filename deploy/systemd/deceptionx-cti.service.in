@@ -12,6 +12,7 @@ Group=@SERVICE_USER@
 
 WorkingDirectory=@DECEPTIONX_DIR@
 
+EnvironmentFile=-/etc/deceptionx/potctl.env
 Environment="SURICATA_LOG_PATH=/var/log/suricata/eve.json"
 
 ExecStart=/usr/bin/python3 -m agent.main

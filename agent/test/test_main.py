@@ -67,7 +67,7 @@ def test_watcher_starts_on_startup():
         with TestClient(app):
             pass
 
-        assert mock_thread.call_count == 3
+        assert mock_thread.call_count == 5
 
         targets = [
             call.kwargs["target"].__name__
@@ -77,7 +77,27 @@ def test_watcher_starts_on_startup():
         assert "watch_suricata" in targets
         assert "watch_cowrie" in targets
         assert "watch_http" in targets
+        assert "watch_ftp" in targets
+        assert "watch_redis" in targets
 
         # Every watcher thread must run as a daemon
         for call in mock_thread.call_args_list:
             assert call.kwargs["daemon"] is True
+
+
+def test_list_sessions_returns_array():
+    from unittest.mock import patch
+
+    sample = [
+        {
+            "session_id": "192.168.242.1:2026-09-19T07:42:10+00:00",
+            "src_ip": "192.168.242.1",
+            "last_seen": "2026-09-19T07:43:46",
+            "event_count": 2,
+        }
+    ]
+    with patch("agent.main.store.get_recent_sessions", return_value=sample):
+        response = client.get("/sessions")
+
+    assert response.status_code == 200
+    assert response.json() == {"sessions": sample}

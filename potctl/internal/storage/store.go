@@ -42,6 +42,16 @@ func initializeSchema(db *sql.DB) error {
 	return nil
 }
 
+type ActionRecord struct {
+	ID         int64  `json:"id"`
+	ActionType string `json:"action_type"`
+	Target     string `json:"target"`
+	Actor      string `json:"actor"`
+	Reason     string `json:"reason"`
+	Result     string `json:"result"`
+	ExecutedAt string `json:"executed_at"`
+}
+
 func (s *Store) RecordAction(
 	actionType string,
 	target string,
@@ -61,6 +71,45 @@ func (s *Store) RecordAction(
 	)
 
 	return err
+}
+
+func (s *Store) ListActions(limit int) ([]ActionRecord, error) {
+	if limit <= 0 || limit > 200 {
+		limit = 50
+	}
+
+	rows, err := s.db.Query(
+		`SELECT id, action_type, target, actor, COALESCE(reason, ''), COALESCE(result, ''), executed_at
+		 FROM action
+		 ORDER BY id DESC
+		 LIMIT ?`,
+		limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	records := make([]ActionRecord, 0)
+	for rows.Next() {
+		var rec ActionRecord
+		if err := rows.Scan(
+			&rec.ID,
+			&rec.ActionType,
+			&rec.Target,
+			&rec.Actor,
+			&rec.Reason,
+			&rec.Result,
+			&rec.ExecutedAt,
+		); err != nil {
+			return nil, err
+		}
+		records = append(records, rec)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return records, nil
 }
 
 func (s *Store) Close() error {

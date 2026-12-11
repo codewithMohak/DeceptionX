@@ -1,21 +1,29 @@
 import json
 from pathlib import Path
-
-from agent.cti.models import CTIEvent
-from agent.cti.service import enrich_event
-from agent.cti.session import SessionManager
-from agent.cti.dedup import event_fingerprint
+from typing import Callable
 
 from agent.cti.cowrie import parse_cowrie_line
+from agent.cti.dedup import event_fingerprint
+from agent.cti.ftp_decoy import parse_ftp_line
 from agent.cti.http_decoy import parse_http_line
-from agent.cti.telemetry import TelemetryEvent
+from agent.cti.mapper import map_telemetry_to_technique
+from agent.cti.models import CTIEvent
+from agent.cti.redis_decoy import parse_redis_line
+from agent.cti.service import enrich_event
+from agent.cti.session import SessionManager
 from agent.cti.store import CTIStore
+from agent.cti.telemetry import TelemetryEvent
 
 telemetry_store = CTIStore()
+session_manager = SessionManager()
+seen_events: set[str] = set()
 
-def ingest_cowrie_line(line: str) -> TelemetryEvent | None:
-    event = parse_cowrie_line(line)
 
+def _ingest_telemetry(
+    line: str,
+    parser: Callable[[str], TelemetryEvent | None],
+) -> TelemetryEvent | None:
+    event = parser(line)
     if event is None:
         return None
 
@@ -23,39 +31,39 @@ def ingest_cowrie_line(line: str) -> TelemetryEvent | None:
         event.src_ip,
         event.timestamp,
     )
+    technique = map_telemetry_to_technique(
+        source=event.source,
+        event_type=event.event_type,
+        summary=event.summary,
+    )
 
     event = event.model_copy(
-        update={"session_id": session_id}
+        update={
+            "session_id": session_id,
+            "technique_id": technique.technique_id if technique else None,
+            "technique_name": technique.technique_name if technique else None,
+            "tactic": technique.tactic if technique else None,
+        }
     )
 
     telemetry_store.add_telemetry(event)
-
     return event
+
+
+def ingest_cowrie_line(line: str) -> TelemetryEvent | None:
+    return _ingest_telemetry(line, parse_cowrie_line)
 
 
 def ingest_http_line(line: str) -> TelemetryEvent | None:
-    event = parse_http_line(line)
-
-    if event is None:
-        return None
-
-    session_id = session_manager.get_session_id(
-        event.src_ip,
-        event.timestamp,
-    )
-
-    event = event.model_copy(
-        update={"session_id": session_id}
-    )
-
-    telemetry_store.add_telemetry(event)
-
-    return event
+    return _ingest_telemetry(line, parse_http_line)
 
 
-session_manager = SessionManager()
+def ingest_ftp_line(line: str) -> TelemetryEvent | None:
+    return _ingest_telemetry(line, parse_ftp_line)
 
-seen_events: set[str] = set()
+
+def ingest_redis_line(line: str) -> TelemetryEvent | None:
+    return _ingest_telemetry(line, parse_redis_line)
 
 
 def ingest_alert_line(line: str) -> dict | None:

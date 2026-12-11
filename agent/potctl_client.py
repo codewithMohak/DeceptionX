@@ -1,5 +1,6 @@
 import requests
 
+from agent.config import POTCTL_ADMIN_KEY
 from agent.config import POTCTL_API_KEY
 from agent.config import POTCTL_TIMEOUT
 from agent.config import POTCTL_URL
@@ -11,8 +12,9 @@ def toggle(target: str, action: str, reason: str) -> dict:
 
     url = f"{POTCTL_URL}/toggle"
 
-    headers ={
+    headers = {
         "X-API-Key": POTCTL_API_KEY,
+        "X-Admin-Key": POTCTL_ADMIN_KEY,
     }
 
     payload ={
